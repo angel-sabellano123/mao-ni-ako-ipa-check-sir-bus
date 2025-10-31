@@ -1,0 +1,150 @@
+package main;
+
+import config.config;
+import java.util.*;
+
+public class Properties {
+
+    // === ADD PROPERTY (linked to Tenant) ===
+    public static void addProperty(config db, Scanner sc, String agentFullName) {
+        System.out.println("\n=== ADD NEW PROPERTY ===");
+
+        // Ask for Tenant ID first
+        System.out.print("Enter Tenant ID to link this property: ");
+        int tenantId = sc.nextInt();
+        sc.nextLine();
+
+        // Check if tenant exists
+        String checkTenantQry = "SELECT * FROM roomrental WHERE s_id = ?";
+        List<Map<String, Object>> tenantResult = db.fetchRecords(checkTenantQry, tenantId);
+        if (tenantResult.isEmpty()) {
+            System.out.println("❌ Tenant ID not found. Cannot add property.");
+            return;
+        }
+
+        System.out.print("Enter Property Location: ");
+        String location = sc.nextLine();
+
+        System.out.print("Enter Room Type (e.g., Studio, Family, One-Bedroom, Two-Bedroom): ");
+        String typeOfRoom = sc.nextLine();
+
+        // Make sure your DB has tenant_id column in properties table
+        String sql = "INSERT INTO properties (s_id, location, type_of_room, p_status, added_by_agent) VALUES (?, ?, ?, 'Pending', ?)";
+        db.addRecord(sql, tenantId, location, typeOfRoom, agentFullName);
+        System.out.println("✅ Property added successfully! Pending approval from Landlord.");
+    }
+
+    // === VIEW ALL PROPERTIES ===
+    public static void viewProperties(config db) {
+        System.out.println("\n=== ALL PROPERTIES ===");
+        String qry = "SELECT * FROM properties";
+        String[] headers = {"Property ID", "Tenant ID", "Location", "Room Type", "Status", "Added By Agent", "Approved By Landlord"};
+        String[] columns = {"property_id", "s_id", "location", "type_of_room", "p_status", "added_by_agent", "approved_by_landlord"};
+        db.viewRecords(qry, headers, columns);
+    }
+
+    // === UPDATE PROPERTY (Agent can edit only if Pending) ===
+    public static void updateProperty(config db, Scanner sc) {
+        System.out.print("Enter Property ID to Update: ");
+        int id = sc.nextInt();
+        sc.nextLine();
+
+        // Check status
+        String checkQry = "SELECT p_status FROM properties WHERE property_id = ?";
+        List<Map<String, Object>> result = db.fetchRecords(checkQry, id);
+        if (result.isEmpty()) {
+            System.out.println("❌ Property not found.");
+            return;
+        }
+        String status = result.get(0).get("p_status") == null ? "Pending" : result.get(0).get("p_status").toString();
+        if (!status.equalsIgnoreCase("Pending")) {
+            System.out.println("⚠️ Cannot update property that has already been approved.");
+            return;
+        }
+
+        System.out.print("Enter New Location: ");
+        String newLocation = sc.nextLine();
+
+        System.out.print("Enter New Room Type: ");
+        String newType = sc.nextLine();
+
+        String updateQry = "UPDATE properties SET location = ?, type_of_room = ? WHERE property_id = ?";
+        db.updateRecord(updateQry, newLocation, newType, id);
+        System.out.println("✅ Property updated successfully!");
+    }
+
+    // === DELETE PROPERTY (Agent can delete only if Pending) ===
+    public static void deleteProperty(config db, Scanner sc) {
+        System.out.print("Enter Property ID to Delete: ");
+        int id = sc.nextInt();
+        sc.nextLine();
+
+        String checkQry = "SELECT p_status FROM properties WHERE property_id = ?";
+        List<Map<String, Object>> result = db.fetchRecords(checkQry, id);
+        if (result.isEmpty()) {
+            System.out.println("❌ Property not found.");
+            return;
+        }
+        String status = result.get(0).get("p_status") == null ? "Pending" : result.get(0).get("p_status").toString();
+        if (!status.equalsIgnoreCase("Pending")) {
+            System.out.println("⚠️ Cannot delete property that has already been approved.");
+            return;
+        }
+
+        String delQry = "DELETE FROM properties WHERE property_id = ?";
+        db.deleteRecord(delQry, id);
+        System.out.println("🗑 Property deleted successfully!");
+    }
+
+    // === FIX NULL VALUES (Run once for old records) ===
+    public static void fixNullProperties(config db) {
+        String sql = "UPDATE properties SET p_status = 'Pending' WHERE p_status IS NULL";
+        db.updateRecord(sql);
+        String sql2 = "UPDATE properties SET added_by_agent = 'Unknown' WHERE added_by_agent IS NULL";
+        db.updateRecord(sql2);
+        System.out.println("✅ Fixed old property records with null values.");
+    }
+
+    // === PROPERTY MENU (Agent Access Only) ===
+    public static void propertyMenu(config db, String agentFullName) {
+        Scanner sc = new Scanner(System.in);
+        char cont;
+
+        do {
+            System.out.println("\n=== PROPERTY MENU ===");
+            System.out.println("1. Add Property (linked to Tenant)");
+            System.out.println("2. View Properties");
+            System.out.println("3. Update Property");
+            System.out.println("4. Delete Property");
+            System.out.println("5. Exit");
+            System.out.print("Enter choice: ");
+            int choice = sc.nextInt();
+            sc.nextLine();
+
+            switch (choice) {
+                case 1:
+                     Main.viewTenants(db);
+                    addProperty(db, sc, agentFullName);
+                    break;
+                case 2:
+                    viewProperties(db);
+                    break;
+                case 3:
+                    updateProperty(db, sc);
+                    break;
+                case 4:
+                    deleteProperty(db, sc);
+                    break;
+                case 5:
+                    System.out.println("👋 Returning to previous menu.");
+                    return;
+                default:
+                    System.out.println("❌ Invalid choice.");
+            }
+
+            System.out.print("Return to Property Menu? (Y/N): ");
+            cont = sc.nextLine().charAt(0);
+
+        } while (cont == 'Y' || cont == 'y');
+    }
+}
